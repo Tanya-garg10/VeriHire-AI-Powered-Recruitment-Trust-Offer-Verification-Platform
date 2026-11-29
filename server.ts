@@ -2,14 +2,6 @@ import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import crypto from 'crypto';
 import dns from 'dns';
-import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const PORT = Number(process.env.PORT || 3000);
-const IS_PROD = process.env.NODE_ENV === 'production';
 
 interface OpenRouterConfig {
   apiKey: string;
@@ -440,38 +432,4 @@ CRITICAL EPISTEMIC RULES:
   });
 
   return app;
-}
-
-async function startServer() {
-  const app = await createApiApp();
-
-  // --- Vite Dev Middleware or Production Static Serving ---
-  if (!IS_PROD) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
-
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`VeriHire server listening on http://0.0.0.0:${PORT}`);
-  });
-}
-
-const isDirectRun =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-
-if (isDirectRun) {
-  startServer().catch((err) => {
-    console.error('Failed to start VeriHire server:', err);
-    process.exit(1);
-  });
 }
