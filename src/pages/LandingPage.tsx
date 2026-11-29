@@ -861,7 +861,7 @@ export const LandingPage: React.FC = () => {
                 Every Offer. Verified. Every Hire. Trusted.
               </h2>
               <p className="text-sm text-[#F5F3EA]/75">
-                Upload an offer letter for Gemini forensic verification or explore every role inside the interactive sandbox.
+                Upload an offer letter for AI forensic verification or explore every role inside the interactive sandbox.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 shrink-0">

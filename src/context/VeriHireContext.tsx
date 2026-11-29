@@ -93,7 +93,7 @@ export interface VeriHireContextValue {
   resetDemoSandbox: () => void;
   signOutSession: () => Promise<void>;
   selectUserRole: (role: Exclude<UserRole, 'admin'>) => Promise<void>;
-  geminiConfigured: boolean | null;
+  aiConfigured: boolean | null;
 
   // Datasets
   candidateProfile: CandidateProfile;
@@ -201,7 +201,7 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [liveUserRecord, setLiveUserRecord] = useState<UserRecord | null>(null);
   const [demoRole, setDemoRole] = useState<UserRole | null>(null);
-  const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
 
   // Demo state (or merged view)
   const [candidateProfile, setCandidateProfile] = useState<CandidateProfile>(DEMO_CANDIDATE_PROFILE);
@@ -239,8 +239,8 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     fetch('/api/health')
       .then((r) => r.json())
-      .then((d) => setGeminiConfigured(Boolean(d.geminiConfigured)))
-      .catch(() => setGeminiConfigured(false));
+      .then((d) => setAiConfigured(Boolean(d.aiConfigured ?? d.openRouterConfigured)))
+      .catch(() => setAiConfigured(false));
   }, []);
 
   // Firebase Auth listener
@@ -1842,7 +1842,7 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     resetDemoSandbox,
     signOutSession,
     selectUserRole,
-    geminiConfigured,
+    aiConfigured,
     candidateProfile,
     hrProfiles,
     companies,

@@ -27,7 +27,7 @@ const ANALYSIS_STAGES = [
 ];
 
 export const OfferUploadPage: React.FC = () => {
-  const { analyzeAndSaveOffer, fingerprints, geminiConfigured, navigate } = useVeriHire();
+  const { analyzeAndSaveOffer, fingerprints, aiConfigured, navigate } = useVeriHire();
 
   const [fileName, setFileName] = useState('');
   const [mimeType, setMimeType] = useState('text/plain');
@@ -160,7 +160,7 @@ export const OfferUploadPage: React.FC = () => {
               <div className="p-6 rounded-sm bg-[#FFFFFF] border border-[#111A35] shadow-[3px_3px_0px_#111A35] font-mono text-xs text-[#111A35]/80 whitespace-pre-wrap leading-relaxed max-h-[340px] overflow-hidden">
                 {textContent
                   ? textContent
-                  : `Binary Document Queued: ${fileName}\nMIME Type: ${mimeType}\nSHA-256 Digest: ${localHash || 'Computing...'}\n\nRunning Gemini multimodal OCR & structural integrity audit...`}
+                  : `Binary Document Queued: ${fileName}\nMIME Type: ${mimeType}\nSHA-256 Digest: ${localHash || 'Computing...'}\n\nRunning AI multimodal OCR & structural integrity audit...`}
               </div>
             </div>
           </GlassCard>
@@ -228,13 +228,13 @@ export const OfferUploadPage: React.FC = () => {
         <div className="grid lg:grid-cols-12 gap-6 items-start">
           {/* Left: Visual Scanning Input Workspace */}
           <GlassCard className="lg:col-span-8 p-6 space-y-6">
-            {geminiConfigured === false && (
+            {aiConfigured === false && (
               <div className="p-4 rounded-sm bg-[#FEF3C7] border border-[#111A35] flex items-start gap-3 text-xs text-[#111A35]">
                 <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-bold">Server Gemini API Key Not Configured</div>
+                  <div className="font-bold">Server AI API Key Not Configured</div>
                   <p className="mt-0.5 text-[#111A35]/80">
-                    Live AI extraction requires <code className="font-mono font-bold">GEMINI_API_KEY</code> on the server. Pre-analyzed synthetic reports remain available in My Documents.
+                    Live AI extraction requires <code className="font-mono font-bold">OPENROUTER_API_KEY</code> on the server. Pre-analyzed synthetic reports remain available in My Documents.
                   </p>
                 </div>
               </div>

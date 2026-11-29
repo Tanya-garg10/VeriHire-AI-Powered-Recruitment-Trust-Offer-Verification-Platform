@@ -177,7 +177,7 @@ export const CandidateDashboard: React.FC = () => {
             <div className="space-y-1">
               <div className="text-sm font-bold text-[#111A35]">Your Live Workspace is Ready</div>
               <p className="text-xs text-[#111A35]/80">
-                Upload an offer letter to run Gemini forensic verification, or load the 3 synthetic sample offers into your live Firestore workspace.
+                Upload an offer letter to run AI forensic verification, or load the 3 synthetic sample offers into your live Firestore workspace.
               </p>
             </div>
             <button

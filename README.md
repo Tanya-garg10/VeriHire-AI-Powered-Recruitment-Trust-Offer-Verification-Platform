@@ -21,7 +21,7 @@
 - **Activity History** — full audit trail
 
 ### Platform
-- **AI-assisted verification** powered by Gemini (`GEMINI_API_KEY`)
+- **AI-assisted verification** powered by OpenRouter (`OPENROUTER_API_KEY`)
 - Token bigram / text-similarity analysis server-side
 - Firebase Firestore backend with security rules
 - Role-based workspaces (candidate, company, HR, admin)
@@ -29,13 +29,13 @@
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, Framer Motion, Recharts, `qrcode.react`
-- **Backend:** Express server (`server.ts`) with Gemini AI integration
+- **Backend:** Express server (`server.ts`) with OpenRouter AI integration
 - **Database / Auth:** Firebase (Firestore, Authentication)
 - **Package manager:** bun / npm
 
 ## Getting Started
 
-**Prerequisites:** Node.js 20+, a Gemini API key, and Firebase project config
+**Prerequisites:** Node.js 20+, an OpenRouter API key, and Firebase project config
 
 1. Install dependencies:
 
@@ -43,10 +43,11 @@
    npm install
    ```
 
-2. Create a `.env.local` with your API key:
+2. Create a `.env.local` with your OpenRouter API key (free at https://openrouter.ai/keys):
 
    ```
-   GEMINI_API_KEY=your_gemini_api_key
+   OPENROUTER_API_KEY=your_openrouter_key
+   OPENROUTER_MODEL=google/gemma-4-31b-it:free
    ```
 
    Firebase config is already provided via `firebase-applet-config.json`.
@@ -79,7 +80,7 @@ src/
   lib/          # Firebase client + crypto utilities
   data/         # Static data / types
   types/        # TypeScript types
-server.ts       # Express API + Gemini verification logic
+server.ts       # Express API + OpenRouter verification logic
 firestore.rules # Firestore security rules
 ```
 

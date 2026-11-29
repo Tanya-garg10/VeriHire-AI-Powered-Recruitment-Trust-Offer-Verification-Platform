@@ -2,10 +2,8 @@ import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import crypto from 'crypto';
 import dns from 'dns';
-import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,19 +11,85 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+interface OpenRouterConfig {
+  apiKey: string;
+  model: string;
+}
+
+function getOpenRouterConfig(): OpenRouterConfig | null {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_OPENROUTER_API_KEY') {
     return null;
   }
-  return new GoogleGenAI({
+  return {
     apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
+    model: process.env.OPENROUTER_MODEL?.trim() || 'google/gemma-4-31b-it:free',
+  };
+}
+
+function isAiConfigured(): boolean {
+  return Boolean(getOpenRouterConfig());
+}
+
+type AiPart = { inlineData?: { mimeType: string; data: string }; text?: string };
+
+async function callOpenRouter(opts: {
+  systemInstruction: string;
+  parts: AiPart[];
+  jsonMode?: boolean;
+}): Promise<string> {
+  const cfg = getOpenRouterConfig();
+  if (!cfg) {
+    throw new Error('OpenRouter API key is not configured.');
+  }
+
+  const content = opts.parts.map((p) => {
+    if (p.inlineData) {
+      const { mimeType, data } = p.inlineData;
+      if (mimeType === 'application/pdf') {
+        return {
+          type: 'file',
+          file: {
+            file_data: `data:${mimeType};base64,${data}`,
+            filename: 'offer-letter.pdf',
+          },
+        };
+      }
+      return {
+        type: 'image_url',
+        image_url: { url: `data:${mimeType};base64,${data}` },
+      };
+    }
+    return { type: 'text', text: p.text || '' };
   });
+
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cfg.apiKey}`,
+      'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
+      'X-Title': 'VeriHire',
+    },
+    body: JSON.stringify({
+      model: cfg.model,
+      messages: [
+        { role: 'system', content: opts.systemInstruction },
+        { role: 'user', content },
+      ],
+      ...(opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+    }),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`OpenRouter request failed (${res.status}): ${detail.slice(0, 500)}`);
+  }
+
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  return data.choices?.[0]?.message?.content || '';
 }
 
 function normalizeOfferText(raw: string): string {
@@ -58,6 +122,61 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union === 0 ? 0 : Math.round((intersection / union) * 100);
 }
 
+const OFFER_ANALYSIS_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    candidateName: { type: 'string' },
+    companyName: { type: 'string' },
+    companyDomain: { type: 'string' },
+    designation: { type: 'string' },
+    joiningDate: { type: 'string' },
+    annualCTC: { type: 'number' },
+    fixedPay: { type: 'number' },
+    variablePay: { type: 'number' },
+    joiningBonus: { type: 'number' },
+    currency: { type: 'string' },
+    salaryBreakdownSummary: { type: 'string' },
+    benefitsSummary: { type: 'string' },
+    hrRepresentative: { type: 'string' },
+    hrEmail: { type: 'string' },
+    hrPhone: { type: 'string' },
+    offerReferenceNumber: { type: 'string' },
+    documentIssueDate: { type: 'string' },
+    rawExtractedText: { type: 'string' },
+    riskScore: { type: 'number', description: '0 (lowest risk) to 100 (highest risk)' },
+    riskClassification: { type: 'string', description: 'low_risk | moderate_risk | elevated_risk | high_risk' },
+    aiSummary: { type: 'string' },
+    authenticityIndicators: { type: 'array', items: { type: 'string' } },
+    suspiciousSections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          field: { type: 'string' },
+          severity: { type: 'string', description: 'low | medium | high' },
+          excerpt: { type: 'string' },
+          explanation: { type: 'string' },
+        },
+      },
+    },
+    warnings: { type: 'array', items: { type: 'string' } },
+    recommendedNextSteps: { type: 'array', items: { type: 'string' } },
+  },
+  required: [
+    'candidateName',
+    'companyName',
+    'designation',
+    'annualCTC',
+    'riskScore',
+    'riskClassification',
+    'aiSummary',
+    'authenticityIndicators',
+    'suspiciousSections',
+    'warnings',
+    'recommendedNextSteps',
+  ],
+};
+
 const KNOWN_DISPOSABLE_OR_CONSUMER_DOMAINS = new Set([
   'gmail.com',
   'yahoo.com',
@@ -71,15 +190,15 @@ const KNOWN_DISPOSABLE_OR_CONSUMER_DOMAINS = new Set([
   'aol.com',
 ]);
 
-async function startServer() {
+export async function createApiApp(): Promise<express.Express> {
   const app = express();
   app.use(express.json({ limit: '20mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
     res.json({
       ok: true,
-      geminiConfigured: Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY'),
+      aiConfigured: isAiConfigured(),
+      openRouterConfigured: isAiConfigured(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -136,7 +255,7 @@ async function startServer() {
     }
   });
 
-  // --- AI Offer Letter Verification Endpoint (Gemini + SHA-256 + Duplicate Similarity) ---
+  // --- AI Offer Letter Verification Endpoint (OpenRouter + SHA-256 + Duplicate Similarity) ---
   app.post('/api/verify-offer', async (req: Request, res: Response) => {
     try {
       const {
@@ -180,11 +299,10 @@ async function startServer() {
         : Buffer.from(textContent || '', 'utf-8');
       const sha256Hash = crypto.createHash('sha256').update(rawBuffer).digest('hex');
 
-      const ai = getGeminiClient();
-      if (!ai) {
+      if (!isAiConfigured()) {
         res.status(503).json({
-          error: 'Gemini API key is not configured on the server. Configure GEMINI_API_KEY in Settings > Secrets or use the Interactive Demo Sandbox.',
-          code: 'GEMINI_KEY_MISSING',
+          error: 'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY or use the Interactive Demo Sandbox.',
+          code: 'AI_KEY_MISSING',
         });
         return;
       }
@@ -211,79 +329,13 @@ CRITICAL EPISTEMIC RULES:
           : `Perform full OCR text extraction and forensic verification analysis on the attached offer letter document (${fileName}).`,
       });
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: { parts },
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              candidateName: { type: Type.STRING },
-              companyName: { type: Type.STRING },
-              companyDomain: { type: Type.STRING },
-              designation: { type: Type.STRING },
-              joiningDate: { type: Type.STRING },
-              annualCTC: { type: Type.NUMBER },
-              fixedPay: { type: Type.NUMBER },
-              variablePay: { type: Type.NUMBER },
-              joiningBonus: { type: Type.NUMBER },
-              currency: { type: Type.STRING },
-              salaryBreakdownSummary: { type: Type.STRING },
-              benefitsSummary: { type: Type.STRING },
-              hrRepresentative: { type: Type.STRING },
-              hrEmail: { type: Type.STRING },
-              hrPhone: { type: Type.STRING },
-              offerReferenceNumber: { type: Type.STRING },
-              documentIssueDate: { type: Type.STRING },
-              rawExtractedText: { type: Type.STRING },
-              riskScore: { type: Type.NUMBER, description: '0 (lowest risk) to 100 (highest risk)' },
-              riskClassification: { type: Type.STRING, description: 'low_risk | moderate_risk | elevated_risk | high_risk' },
-              aiSummary: { type: Type.STRING },
-              authenticityIndicators: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              suspiciousSections: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    field: { type: Type.STRING },
-                    severity: { type: Type.STRING, description: 'low | medium | high' },
-                    excerpt: { type: Type.STRING },
-                    explanation: { type: Type.STRING },
-                  },
-                },
-              },
-              warnings: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              recommendedNextSteps: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-            },
-            required: [
-              'candidateName',
-              'companyName',
-              'designation',
-              'annualCTC',
-              'riskScore',
-              'riskClassification',
-              'aiSummary',
-              'authenticityIndicators',
-              'suspiciousSections',
-              'warnings',
-              'recommendedNextSteps',
-            ],
-          },
-        },
+      const orSystemInstruction = `${systemInstruction}\n\nRespond ONLY with a JSON object matching this JSON schema (no markdown fences, no commentary):\n${JSON.stringify(OFFER_ANALYSIS_JSON_SCHEMA)}`;
+      const raw = await callOpenRouter({
+        systemInstruction: orSystemInstruction,
+        parts,
+        jsonMode: true,
       });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed: Record<string, any> = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '').trim());
 
       // 2. Duplicate Detection & Normalized Text Similarity
       const extractedTextForSim = parsed.rawExtractedText || textContent || `${parsed.companyName} ${parsed.designation} ${parsed.salaryBreakdownSummary}`;
@@ -355,11 +407,10 @@ CRITICAL EPISTEMIC RULES:
         return;
       }
 
-      const ai = getGeminiClient();
-      if (!ai) {
+      if (!isAiConfigured()) {
         res.status(503).json({
-          error: 'Gemini API key is not configured on the server.',
-          code: 'GEMINI_KEY_MISSING',
+          error: 'OpenRouter API key is not configured on the server.',
+          code: 'AI_KEY_MISSING',
         });
         return;
       }
@@ -370,23 +421,29 @@ CRITICAL EPISTEMIC RULES:
         .map((m) => `${m.role === 'user' ? 'User' : 'VeriHire Analyst'}: ${m.text}`)
         .join('\n');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Verification Report Context:\n${contextText}\n\nRecent Conversation:\n${historyText}\n\nUser Question: ${question}`,
-        config: {
-          systemInstruction:
-            'You are VeriHire AI Fraud Explainer. Answer the user question concisely in plain, evidence-backed language using the verification report context. Explicitly distinguish AI risk observations from confirmed facts, and never declare a document officially verified or definitively fraudulent without independent human/company verification.',
-        },
+      const systemInstruction =
+        'You are VeriHire AI Fraud Explainer. Answer the user question concisely in plain, evidence-backed language using the verification report context. Explicitly distinguish AI risk observations from confirmed facts, and never declare a document officially verified or definitively fraudulent without independent human/company verification.';
+      const promptText = `Verification Report Context:\n${contextText}\n\nRecent Conversation:\n${historyText}\n\nUser Question: ${question}`;
+
+      const answerText = await callOpenRouter({
+        systemInstruction,
+        parts: [{ text: promptText }],
       });
 
       res.json({
-        answer: response.text || 'Unable to generate an explanation at this time.',
+        answer: answerText || 'Unable to generate an explanation at this time.',
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'AI Fraud Explainer failed.';
       res.status(500).json({ error: message });
     }
   });
+
+  return app;
+}
+
+async function startServer() {
+  const app = await createApiApp();
 
   // --- Vite Dev Middleware or Production Static Serving ---
   if (!IS_PROD) {
@@ -409,7 +466,12 @@ CRITICAL EPISTEMIC RULES:
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start VeriHire server:', err);
-  process.exit(1);
-});
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  startServer().catch((err) => {
+    console.error('Failed to start VeriHire server:', err);
+    process.exit(1);
+  });
+}
