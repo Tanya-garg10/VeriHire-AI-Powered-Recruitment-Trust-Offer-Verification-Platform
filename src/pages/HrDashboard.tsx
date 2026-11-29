@@ -14,6 +14,7 @@ import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { GlassCard, StatCard } from '../components/ui/GlassCard';
 import { VerificationBadge } from '../components/ui/VerificationBadge';
 import { formatCurrency, formatDateShort } from '../lib/crypto';
+import { recruiterCheck } from '../lib/api';
 
 export const HrDashboard: React.FC = () => {
   const {
@@ -67,13 +68,8 @@ export const HrDashboard: React.FC = () => {
     e.preventDefault();
     setCheckingDomain(true);
     try {
-      const res = await fetch('/api/recruiter-check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: domainEmail, companyDomain }),
-      });
-      const data = await res.json();
-      if (res.ok) setDomainResult(data);
+      const data = await recruiterCheck(domainEmail, companyDomain);
+      setDomainResult(data);
     } finally {
       setCheckingDomain(false);
     }

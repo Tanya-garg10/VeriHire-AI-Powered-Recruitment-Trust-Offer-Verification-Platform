@@ -1,28 +1,37 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { VeriHireProvider, useVeriHire } from './context/VeriHireContext';
 import { LandingPage } from './pages/LandingPage';
-import { AuthPage } from './pages/AuthPage';
-import { RoleSelectionPage } from './pages/RoleSelectionPage';
-import { CandidateDashboard } from './pages/CandidateDashboard';
-import { HrDashboard } from './pages/HrDashboard';
-import { CompanyDashboard } from './pages/CompanyDashboard';
-import { AdminDashboard } from './pages/AdminDashboard';
-import { OfferUploadPage } from './pages/OfferUploadPage';
-import { VerificationResultsPage } from './pages/VerificationResultsPage';
-import { DocumentComparisonPage } from './pages/DocumentComparisonPage';
-import { CompanyVerificationPage } from './pages/CompanyVerificationPage';
-import { CompensationVaultPage } from './pages/CompensationVaultPage';
-import { ConsentManagementPage } from './pages/ConsentManagementPage';
-import { FraudReportingPage } from './pages/FraudReportingPage';
-import { TrustRegistryPage } from './pages/TrustRegistryPage';
-import { QrVerificationPage } from './pages/QrVerificationPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { SettingsPage } from './pages/SettingsPage';
-import { LegalPage } from './pages/LegalPage';
-import { DuplicateDetectionPage } from './pages/DuplicateDetectionPage';
-import { ActivityHistoryPage } from './pages/ActivityHistoryPage';
+
+const AuthPage = React.lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
+const RoleSelectionPage = React.lazy(() => import('./pages/RoleSelectionPage').then((m) => ({ default: m.RoleSelectionPage })));
+const CandidateDashboard = React.lazy(() => import('./pages/CandidateDashboard').then((m) => ({ default: m.CandidateDashboard })));
+const HrDashboard = React.lazy(() => import('./pages/HrDashboard').then((m) => ({ default: m.HrDashboard })));
+const CompanyDashboard = React.lazy(() => import('./pages/CompanyDashboard').then((m) => ({ default: m.CompanyDashboard })));
+const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const OfferUploadPage = React.lazy(() => import('./pages/OfferUploadPage').then((m) => ({ default: m.OfferUploadPage })));
+const VerificationResultsPage = React.lazy(() => import('./pages/VerificationResultsPage').then((m) => ({ default: m.VerificationResultsPage })));
+const DocumentComparisonPage = React.lazy(() => import('./pages/DocumentComparisonPage').then((m) => ({ default: m.DocumentComparisonPage })));
+const CompanyVerificationPage = React.lazy(() => import('./pages/CompanyVerificationPage').then((m) => ({ default: m.CompanyVerificationPage })));
+const CompensationVaultPage = React.lazy(() => import('./pages/CompensationVaultPage').then((m) => ({ default: m.CompensationVaultPage })));
+const ConsentManagementPage = React.lazy(() => import('./pages/ConsentManagementPage').then((m) => ({ default: m.ConsentManagementPage })));
+const FraudReportingPage = React.lazy(() => import('./pages/FraudReportingPage').then((m) => ({ default: m.FraudReportingPage })));
+const TrustRegistryPage = React.lazy(() => import('./pages/TrustRegistryPage').then((m) => ({ default: m.TrustRegistryPage })));
+const QrVerificationPage = React.lazy(() => import('./pages/QrVerificationPage').then((m) => ({ default: m.QrVerificationPage })));
+const NotificationsPage = React.lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const ProfilePage = React.lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const LegalPage = React.lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
+const DuplicateDetectionPage = React.lazy(() => import('./pages/DuplicateDetectionPage').then((m) => ({ default: m.DuplicateDetectionPage })));
+const ActivityHistoryPage = React.lazy(() => import('./pages/ActivityHistoryPage').then((m) => ({ default: m.ActivityHistoryPage })));
+
+const RouteFallback: React.FC = () => (
+  <div className="min-h-screen bg-[#F5F3EA] flex items-center justify-center">
+    <div className="font-mono text-xs uppercase tracking-widest text-[#111A35]/60">
+      Loading VeriHire…
+    </div>
+  </div>
+);
 
 const AppRouter: React.FC = () => {
   const { mode, authReady, currentUser, currentPath } = useVeriHire();
@@ -39,83 +48,72 @@ const AppRouter: React.FC = () => {
   if (currentPath === '/' || currentPath === '') {
     return <LandingPage />;
   }
-  if (currentPath === '/auth') {
-    return <AuthPage />;
-  }
-  if (currentPath === '/trust-registry') {
-    return <TrustRegistryPage />;
-  }
-  if (currentPath === '/legal') {
-    return <LegalPage />;
-  }
-  if (currentPath === '/verify-qr' || currentPath.startsWith('/verify-qr/')) {
-    const token = currentPath.startsWith('/verify-qr/') ? currentPath.slice('/verify-qr/'.length) : undefined;
-    return <QrVerificationPage tokenParam={token} />;
-  }
 
-  // Protected workspace routes redirect to AuthPage if unauthenticated
-  if (mode === 'unauthenticated') {
-    return <AuthPage />;
-  }
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      {currentPath === '/auth' && <AuthPage />}
+      {currentPath === '/trust-registry' && <TrustRegistryPage />}
+      {currentPath === '/legal' && <LegalPage />}
+      {(currentPath === '/verify-qr' || currentPath.startsWith('/verify-qr/')) && (
+        <QrVerificationPage
+          tokenParam={currentPath.startsWith('/verify-qr/') ? currentPath.slice('/verify-qr/'.length) : undefined}
+        />
+      )}
 
-  if (currentPath === '/onboarding/role') {
-    return <RoleSelectionPage />;
-  }
-  if (currentPath === '/dashboard/candidate') {
-    return <CandidateDashboard />;
-  }
-  if (currentPath === '/dashboard/hr') {
-    return <HrDashboard />;
-  }
-  if (currentPath === '/dashboard/company') {
-    return <CompanyDashboard />;
-  }
-  if (currentPath === '/dashboard/admin') {
-    return currentUser?.role === 'admin' ? <AdminDashboard /> : <CandidateDashboard />;
-  }
-  if (currentPath === '/verify/upload') {
-    return <OfferUploadPage />;
-  }
-  if (currentPath === '/verify/results' || currentPath.startsWith('/verify/results/')) {
-    const offerId = currentPath.startsWith('/verify/results/') ? currentPath.slice('/verify/results/'.length) : undefined;
-    return <VerificationResultsPage offerIdParam={offerId} />;
-  }
-  if (currentPath === '/duplicates') {
-    return <DuplicateDetectionPage />;
-  }
-  if (currentPath === '/activity') {
-    return <ActivityHistoryPage />;
-  }
-  if (currentPath === '/compare') {
-    return <DocumentComparisonPage />;
-  }
-  if (currentPath === '/companies') {
-    return <CompanyVerificationPage />;
-  }
-  if (currentPath === '/compensation') {
-    return <CompensationVaultPage />;
-  }
-  if (currentPath === '/consent') {
-    return <ConsentManagementPage />;
-  }
-  if (currentPath === '/fraud-reports') {
-    return <FraudReportingPage />;
-  }
-  if (currentPath === '/notifications') {
-    return <NotificationsPage />;
-  }
-  if (currentPath === '/profile') {
-    return <ProfilePage />;
-  }
-  if (currentPath === '/settings') {
-    return <SettingsPage />;
-  }
+      {/* Protected workspace routes redirect to AuthPage if unauthenticated */}
+      {mode === 'unauthenticated' && currentPath !== '/auth' && <AuthPage />}
 
-  // Default fallback to active user's role dashboard
-  if (currentUser?.role === 'hr') return <HrDashboard />;
-  if (currentUser?.role === 'company_admin') return <CompanyDashboard />;
-  if (currentUser?.role === 'admin') return <AdminDashboard />;
-  return <CandidateDashboard />;
+      {mode !== 'unauthenticated' && currentPath === '/onboarding/role' && <RoleSelectionPage />}
+      {mode !== 'unauthenticated' && currentPath === '/dashboard/candidate' && <CandidateDashboard />}
+      {mode !== 'unauthenticated' && currentPath === '/dashboard/hr' && <HrDashboard />}
+      {mode !== 'unauthenticated' && currentPath === '/dashboard/company' && <CompanyDashboard />}
+      {mode !== 'unauthenticated' && currentPath === '/dashboard/admin' && (
+        currentUser?.role === 'admin' ? <AdminDashboard /> : <CandidateDashboard />
+      )}
+      {mode !== 'unauthenticated' && currentPath === '/verify/upload' && <OfferUploadPage />}
+      {mode !== 'unauthenticated' && (currentPath === '/verify/results' || currentPath.startsWith('/verify/results/')) && (
+        <VerificationResultsPage
+          offerIdParam={currentPath.startsWith('/verify/results/') ? currentPath.slice('/verify/results/'.length) : undefined}
+        />
+      )}
+      {mode !== 'unauthenticated' && currentPath === '/duplicates' && <DuplicateDetectionPage />}
+      {mode !== 'unauthenticated' && currentPath === '/activity' && <ActivityHistoryPage />}
+      {mode !== 'unauthenticated' && currentPath === '/compare' && <DocumentComparisonPage />}
+      {mode !== 'unauthenticated' && currentPath === '/companies' && <CompanyVerificationPage />}
+      {mode !== 'unauthenticated' && currentPath === '/compensation' && <CompensationVaultPage />}
+      {mode !== 'unauthenticated' && currentPath === '/consent' && <ConsentManagementPage />}
+      {mode !== 'unauthenticated' && currentPath === '/fraud-reports' && <FraudReportingPage />}
+      {mode !== 'unauthenticated' && currentPath === '/notifications' && <NotificationsPage />}
+      {mode !== 'unauthenticated' && currentPath === '/profile' && <ProfilePage />}
+      {mode !== 'unauthenticated' && currentPath === '/settings' && <SettingsPage />}
+
+      {/* Default fallback to active user's role dashboard */}
+      {mode !== 'unauthenticated' &&
+        ![
+          '/onboarding/role',
+          '/dashboard/candidate',
+          '/dashboard/hr',
+          '/dashboard/company',
+          '/dashboard/admin',
+          '/verify/upload',
+          '/verify/results',
+          '/duplicates',
+          '/activity',
+          '/compare',
+          '/companies',
+          '/compensation',
+          '/consent',
+          '/fraud-reports',
+          '/notifications',
+          '/profile',
+          '/settings',
+        ].some((p) => currentPath === p || currentPath.startsWith(`${p}/`)) &&
+        (currentUser?.role === 'hr' ? <HrDashboard />
+          : currentUser?.role === 'company_admin' ? <CompanyDashboard />
+          : currentUser?.role === 'admin' ? <AdminDashboard />
+          : <CandidateDashboard />)}
+    </Suspense>
+  );
 };
 
 export default function App() {

@@ -68,6 +68,7 @@
 | `npm run build` | Build frontend + bundle server for production |
 | `npm start` | Run production server (`server.js`) |
 | `npm run lint` | TypeScript typecheck (`tsc --noEmit`) |
+| `npm test` | Run unit tests (vitest) |
 | `npm run preview` | Preview production build |
 
 ## Project Structure

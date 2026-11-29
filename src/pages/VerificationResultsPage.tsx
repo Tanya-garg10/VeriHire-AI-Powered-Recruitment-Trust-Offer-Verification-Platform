@@ -21,6 +21,7 @@ import { VerificationBadge, RiskIndicator } from '../components/ui/VerificationB
 import { DocumentPreview } from '../components/ui/DocumentPreview';
 import { EmptyState } from '../components/ui/EmptyState';
 import { formatCurrency, formatDateShort } from '../lib/crypto';
+import { fraudExplainer } from '../lib/api';
 
 export const VerificationResultsPage: React.FC<{ offerIdParam?: string }> = ({ offerIdParam }) => {
   const {
@@ -133,18 +134,12 @@ export const VerificationResultsPage: React.FC<{ offerIdParam?: string }> = ({ o
     setChatHistory(nextHistory);
     setAsking(true);
     try {
-      const res = await fetch('/api/fraud-explainer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          report,
-          extractedData: extracted,
-          question: q,
-          chatHistory: nextHistory,
-        }),
+      const data = await fraudExplainer({
+        report,
+        extractedData: extracted,
+        question: q,
+        chatHistory: nextHistory,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'AI Fraud Explainer unavailable.');
       setChatHistory([...nextHistory, { role: 'assistant', text: data.answer }]);
     } catch (err) {
       setAskError(err instanceof Error ? err.message : 'Unable to reach AI Fraud Explainer.');

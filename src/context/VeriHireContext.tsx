@@ -18,6 +18,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import { fetchHealth, verifyOffer } from '../lib/api';
 import { computeSha256Hex, computeTextSha256Hex, computeTrustIntelligence, normalizeText } from '../lib/crypto';
 import {
   DEMO_ACCESS_LOGS,
@@ -59,6 +60,7 @@ import {
   HrProfile,
   OfferDocument,
   PublicVerification,
+  SuspiciousSection,
   TrustRegistryEntry,
   UserRecord,
   UserRole,
@@ -237,9 +239,8 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((d) => setAiConfigured(Boolean(d.aiConfigured ?? d.openRouterConfigured)))
+    fetchHealth()
+      .then((d) => setAiConfigured(Boolean(d.aiConfigured)))
       .catch(() => setAiConfigured(false));
   }, []);
 
@@ -778,25 +779,16 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const analyzeAndSaveOffer = useCallback(
     async (input: { fileName: string; mimeType: string; fileBase64?: string; textContent?: string }) => {
       const uid = currentUser?.uid || 'demo-candidate-aarav';
-      const resp = await fetch('/api/verify-offer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...input,
-          existingFingerprints: fingerprints.map((f) => ({
-            id: f.sha256Hash,
-            sha256Hash: f.sha256Hash,
-            normalizedSignature: f.normalizedSignature || '',
-            offerRefHash: f.offerRefHash || '',
-            companyName: f.companyName || '',
-          })),
-        }),
+      const payload = await verifyOffer({
+        ...input,
+        existingFingerprints: fingerprints.map((f) => ({
+          id: f.sha256Hash,
+          sha256Hash: f.sha256Hash,
+          normalizedSignature: f.normalizedSignature || '',
+          offerRefHash: f.offerRefHash || '',
+          companyName: f.companyName || '',
+        })),
       });
-
-      const payload = await resp.json();
-      if (!resp.ok) {
-        throw new Error(payload.error || 'Offer analysis failed.');
-      }
 
       const {
         sha256Hash,
@@ -902,7 +894,14 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         duplicateReasons: Array.isArray(duplicateReasons) ? duplicateReasons : [],
         aiSummary: String(analysis.aiSummary || '').slice(0, 2000),
         authenticityIndicators: Array.isArray(analysis.authenticityIndicators) ? analysis.authenticityIndicators : [],
-        suspiciousSections: Array.isArray(analysis.suspiciousSections) ? analysis.suspiciousSections : [],
+        suspiciousSections: Array.isArray(analysis.suspiciousSections)
+          ? analysis.suspiciousSections.map((s) => ({
+              field: String(s.field || 'unknown').slice(0, 120),
+              severity: (['low', 'medium', 'high'].includes(String(s.severity)) ? s.severity : 'low') as SuspiciousSection['severity'],
+              excerpt: String(s.excerpt || '').slice(0, 500),
+              explanation: String(s.explanation || '').slice(0, 1000),
+            }))
+          : [],
         warnings: Array.isArray(analysis.warnings) ? analysis.warnings : [],
         recommendedNextSteps: [
           ...(Array.isArray(analysis.recommendedNextSteps) ? analysis.recommendedNextSteps : []),
@@ -1829,60 +1828,116 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [firebaseUser]);
 
-  const value: VeriHireContextValue = {
-    mode,
-    authReady,
-    firebaseUser,
-    currentUser,
-    currentPath,
-    navigate,
-    signInWithGoogle,
-    enterDemoSandbox,
-    switchDemoPersona,
-    resetDemoSandbox,
-    signOutSession,
-    selectUserRole,
-    aiConfigured,
-    candidateProfile,
-    hrProfiles,
-    companies,
-    companyVerifications,
-    offerDocuments,
-    extractedOffers,
-    verificationReports,
-    fingerprints,
-    compensationRecords,
-    consentRequests,
-    accessLogs,
-    fraudReports,
-    evidenceFiles,
-    trustRegistry,
-    auditLogs,
-    notifications,
-    publicVerifications,
-    updateCandidateProfile,
-    updateHrProfile,
-    verifyHrByCompanyAdmin,
-    analyzeAndSaveOffer,
-    confirmOfferByHr,
-    generateQrVerification,
-    toggleQrVerification,
-    lookupPublicQr,
-    saveCompensationFromOffer,
-    addManualCompensation,
-    revokeCompensationConsent,
-    createConsentRequest,
-    respondToConsentRequest,
-    submitCompanyVerification,
-    reviewCompanyVerification,
-    submitFraudReport,
-    updateFraudReportStatus,
-    submitFraudAppeal,
-    publishTrustRegistryEntry,
-    markNotificationRead,
-    markAllNotificationsRead,
-    seedDemoScenariosToLive,
-  };
+  const value: VeriHireContextValue = useMemo(
+    () => ({
+      mode,
+      authReady,
+      firebaseUser,
+      currentUser,
+      currentPath,
+      navigate,
+      signInWithGoogle,
+      enterDemoSandbox,
+      switchDemoPersona,
+      resetDemoSandbox,
+      signOutSession,
+      selectUserRole,
+      aiConfigured,
+      candidateProfile,
+      hrProfiles,
+      companies,
+      companyVerifications,
+      offerDocuments,
+      extractedOffers,
+      verificationReports,
+      fingerprints,
+      compensationRecords,
+      consentRequests,
+      accessLogs,
+      fraudReports,
+      evidenceFiles,
+      trustRegistry,
+      auditLogs,
+      notifications,
+      publicVerifications,
+      updateCandidateProfile,
+      updateHrProfile,
+      verifyHrByCompanyAdmin,
+      analyzeAndSaveOffer,
+      confirmOfferByHr,
+      generateQrVerification,
+      toggleQrVerification,
+      lookupPublicQr,
+      saveCompensationFromOffer,
+      addManualCompensation,
+      revokeCompensationConsent,
+      createConsentRequest,
+      respondToConsentRequest,
+      submitCompanyVerification,
+      reviewCompanyVerification,
+      submitFraudReport,
+      updateFraudReportStatus,
+      submitFraudAppeal,
+      publishTrustRegistryEntry,
+      markNotificationRead,
+      markAllNotificationsRead,
+      seedDemoScenariosToLive,
+    }),
+    [
+      mode,
+      authReady,
+      firebaseUser,
+      currentUser,
+      currentPath,
+      navigate,
+      signInWithGoogle,
+      enterDemoSandbox,
+      switchDemoPersona,
+      resetDemoSandbox,
+      signOutSession,
+      selectUserRole,
+      aiConfigured,
+      candidateProfile,
+      hrProfiles,
+      companies,
+      companyVerifications,
+      offerDocuments,
+      extractedOffers,
+      verificationReports,
+      fingerprints,
+      compensationRecords,
+      consentRequests,
+      accessLogs,
+      fraudReports,
+      evidenceFiles,
+      trustRegistry,
+      auditLogs,
+      notifications,
+      publicVerifications,
+      updateCandidateProfile,
+      updateHrProfile,
+      verifyHrByCompanyAdmin,
+      analyzeAndSaveOffer,
+      confirmOfferByHr,
+      generateQrVerification,
+      toggleQrVerification,
+      lookupPublicQr,
+      saveCompensationFromOffer,
+      addManualCompensation,
+      revokeCompensationConsent,
+      createConsentRequest,
+      respondToConsentRequest,
+      submitCompanyVerification,
+      reviewCompanyVerification,
+      submitFraudReport,
+      updateFraudReportStatus,
+      submitFraudAppeal,
+      publishTrustRegistryEntry,
+      markNotificationRead,
+      markAllNotificationsRead,
+      seedDemoScenariosToLive,
+    ]
+  );
 
   return <VeriHireContext.Provider value={value}>{children}</VeriHireContext.Provider>;
 };

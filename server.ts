@@ -25,6 +25,46 @@ function isAiConfigured(): boolean {
 
 type AiPart = { inlineData?: { mimeType: string; data: string }; text?: string };
 
+interface OfferAnalysisResult {
+  candidateName?: string;
+  companyName?: string;
+  companyDomain?: string;
+  designation?: string;
+  joiningDate?: string;
+  annualCTC?: number;
+  fixedPay?: number;
+  variablePay?: number;
+  joiningBonus?: number;
+  currency?: string;
+  salaryBreakdownSummary?: string;
+  benefitsSummary?: string;
+  hrRepresentative?: string;
+  hrEmail?: string;
+  hrPhone?: string;
+  offerReferenceNumber?: string;
+  documentIssueDate?: string;
+  rawExtractedText?: string;
+  riskScore?: number;
+  riskClassification?: string;
+  aiSummary?: string;
+  authenticityIndicators?: string[];
+  suspiciousSections?: Array<{
+    field?: string;
+    severity?: string;
+    excerpt?: string;
+    explanation?: string;
+  }>;
+  warnings?: string[];
+  recommendedNextSteps?: string[];
+}
+
+const OPENROUTER_TIMEOUT_MS = Number(process.env.OPENROUTER_TIMEOUT_MS || 55000);
+const OPENROUTER_MAX_RETRIES = 2;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function callOpenRouter(opts: {
   systemInstruction: string;
   parts: AiPart[];
@@ -55,36 +95,53 @@ async function callOpenRouter(opts: {
     return { type: 'text', text: p.text || '' };
   });
 
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${cfg.apiKey}`,
-      'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
-      'X-Title': 'VeriHire',
-    },
-    body: JSON.stringify({
-      model: cfg.model,
-      messages: [
-        { role: 'system', content: opts.systemInstruction },
-        { role: 'user', content },
-      ],
-      ...(opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-    }),
-  });
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt <= OPENROUTER_MAX_RETRIES; attempt += 1) {
+    if (attempt > 0) {
+      await sleep(500 * 2 ** (attempt - 1));
+    }
+    try {
+      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.apiKey}`,
+          'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
+          'X-Title': 'VeriHire',
+        },
+        body: JSON.stringify({
+          model: cfg.model,
+          messages: [
+            { role: 'system', content: opts.systemInstruction },
+            { role: 'user', content },
+          ],
+          ...(opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        }),
+        signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
+      });
 
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '');
-    throw new Error(`OpenRouter request failed (${res.status}): ${detail.slice(0, 500)}`);
+      if (!res.ok) {
+        const detail = await res.text().catch(() => '');
+        const err = new Error(`OpenRouter request failed (${res.status}): ${detail.slice(0, 500)}`);
+        // Retry only on rate-limit / transient server errors.
+        if (res.status !== 429 && res.status < 500) throw err;
+        lastError = err;
+        continue;
+      }
+
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      return data.choices?.[0]?.message?.content || '';
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      // Do not retry client-side aborts/timeouts differently — treat as transient.
+    }
   }
-
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  return data.choices?.[0]?.message?.content || '';
+  throw lastError ?? new Error('OpenRouter request failed after retries.');
 }
 
-function normalizeOfferText(raw: string): string {
+export function normalizeOfferText(raw: string): string {
   return raw
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')
@@ -92,7 +149,7 @@ function normalizeOfferText(raw: string): string {
     .trim();
 }
 
-function computeTokenBigrams(text: string): Set<string> {
+export function computeTokenBigrams(text: string): Set<string> {
   const words = normalizeOfferText(text).split(' ').filter((w) => w.length > 2);
   const bigrams = new Set<string>();
   for (let i = 0; i < words.length - 1; i += 1) {
@@ -104,7 +161,7 @@ function computeTokenBigrams(text: string): Set<string> {
   return bigrams;
 }
 
-function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+export function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
   let intersection = 0;
   for (const item of a) {
@@ -327,7 +384,7 @@ CRITICAL EPISTEMIC RULES:
         parts,
         jsonMode: true,
       });
-      const parsed: Record<string, any> = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '').trim());
+      const parsed: OfferAnalysisResult = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '').trim());
 
       // 2. Duplicate Detection & Normalized Text Similarity
       const extractedTextForSim = parsed.rawExtractedText || textContent || `${parsed.companyName} ${parsed.designation} ${parsed.salaryBreakdownSummary}`;

@@ -62,6 +62,8 @@ export const CompanyDashboard: React.FC = () => {
             <img
               src={corporateHqImg}
               alt="Corporate headquarters"
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover"
             />
           </div>
