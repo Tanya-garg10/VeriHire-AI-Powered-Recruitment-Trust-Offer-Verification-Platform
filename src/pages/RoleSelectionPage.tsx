@@ -1,0 +1,109 @@
+import React, { useState } from 'react';
+import { UserCheck, BriefcaseBusiness, Building2, ArrowRight } from 'lucide-react';
+import { useVeriHire } from '../context/VeriHireContext';
+import { VeriHireLogo } from '../components/VeriHireLogo';
+
+export const RoleSelectionPage: React.FC = () => {
+  const { currentUser, selectUserRole, navigate } = useVeriHire();
+  const [selected, setSelected] = useState<'candidate' | 'hr' | 'company_admin'>(
+    currentUser?.role === 'hr' || currentUser?.role === 'company_admin' ? currentUser.role : 'candidate'
+  );
+  const [saving, setSaving] = useState(false);
+
+  const roles = [
+    {
+      id: 'candidate' as const,
+      title: 'Candidate',
+      icon: UserCheck,
+      summary: 'Verify offer letters with AI forensics, detect duplicates, manage your private Compensation Vault, and control HR consent.',
+    },
+    {
+      id: 'hr' as const,
+      title: 'HR / Recruiter',
+      icon: BriefcaseBusiness,
+      summary: 'Validate your corporate mail domain, confirm candidate-shared offer letters, and request time-limited compensation access.',
+    },
+    {
+      id: 'company_admin' as const,
+      title: 'Company Administrator',
+      icon: Building2,
+      summary: 'Submit company verification documents, authorize HR representatives, monitor brand impersonation, and respond to reports.',
+    },
+  ];
+
+  const handleConfirm = async () => {
+    setSaving(true);
+    try {
+      await selectUserRole(selected);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F5F3EA] text-[#111A35] flex flex-col vh-swiss-grid">
+      <header className="px-6 py-4 border-b border-[#111A35] bg-[#F5F3EA]/95 backdrop-blur-sm flex items-center justify-between">
+        <button type="button" onClick={() => navigate('/')} className="focus:outline-none">
+          <VeriHireLogo size="md" variant="dark" />
+        </button>
+        {currentUser && (
+          <span className="text-xs font-mono font-semibold text-[#111A35]/70">{currentUser.email}</span>
+        )}
+      </header>
+
+      <main className="flex-1 flex items-center justify-center p-6">
+        <div className="max-w-4xl w-full space-y-8">
+          <div className="space-y-2 text-center">
+            <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-[#111A35]">
+              Select Your Workspace Role
+            </h1>
+            <p className="text-sm text-[#111A35]/75 max-w-xl mx-auto">
+              VeriHire enforces role-based access control across candidate compensation vaults, HR verification workflows, and company trust profiles.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-5">
+            {roles.map((r) => {
+              const Icon = r.icon;
+              const isSelected = selected === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelected(r.id)}
+                  className={`text-left rounded-md p-6 transition-all border border-[#111A35] ${
+                    isSelected
+                      ? 'bg-[#C5F36A] text-[#111A35] shadow-[6px_6px_0px_#111A35] -translate-x-0.5 -translate-y-0.5'
+                      : 'bg-[#FFFFFF] text-[#111A35] shadow-[3px_3px_0px_#111A35] hover:bg-[#DCD6FF]'
+                  }`}
+                >
+                  <span
+                    className={`w-10 h-10 rounded-sm border border-[#111A35] flex items-center justify-center mb-4 ${
+                      isSelected ? 'bg-[#111A35] text-[#C5F36A]' : 'bg-[#F5F3EA] text-[#345BFF]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </span>
+                  <h2 className="text-lg font-display font-extrabold text-[#111A35] mb-2">{r.title}</h2>
+                  <p className="text-xs text-[#111A35]/80 leading-relaxed">{r.summary}</p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleConfirm()}
+              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-sm vh-btn-primary disabled:opacity-50 text-sm font-bold"
+            >
+              <span>{saving ? 'Configuring Role...' : 'Continue to Dashboard'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
