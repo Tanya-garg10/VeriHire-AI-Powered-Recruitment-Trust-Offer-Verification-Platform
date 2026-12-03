@@ -234,7 +234,7 @@ export const OfferUploadPage: React.FC = () => {
                 <div>
                   <div className="font-bold">Server AI API Key Not Configured</div>
                   <p className="mt-0.5 text-[#111A35]/80">
-                    Live AI extraction requires <code className="font-mono font-bold">OPENROUTER_API_KEY</code> on the server. Pre-analyzed synthetic reports remain available in My Documents.
+                    Live AI extraction requires <code className="font-mono font-bold">GEMINI_API_KEY</code> on the server. Pre-analyzed synthetic reports remain available in My Documents.
                   </p>
                 </div>
               </div>

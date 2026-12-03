@@ -3,35 +3,26 @@ import express, { Request, Response } from 'express';
 import crypto from 'crypto';
 import dns from 'dns';
 
-const DEFAULT_OPENROUTER_MODEL = 'google/gemma-4-31b-it:free';
-const DEFAULT_OPENROUTER_FALLBACK_MODELS = [
-  'google/gemma-4-26b-a4b-it:free',
-  'nvidia/nemotron-3.5-super-vl:free',
-  'openrouter/free',
-];
+const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 
-interface OpenRouterConfig {
+interface GeminiConfig {
   apiKey: string;
-  models: string[];
+  model: string;
 }
 
-function getOpenRouterConfig(): OpenRouterConfig | null {
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_OPENROUTER_API_KEY') {
+function getGeminiConfig(): GeminiConfig | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return null;
   }
-  const primary = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
-  const fallbacks = (
-    process.env.OPENROUTER_FALLBACK_MODELS ?? DEFAULT_OPENROUTER_FALLBACK_MODELS.join(',')
-  )
-    .split(',')
-    .map((m) => m.trim())
-    .filter(Boolean);
-  return { apiKey, models: [...new Set([primary, ...fallbacks])] };
+  return {
+    apiKey,
+    model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
+  };
 }
 
 function isAiConfigured(): boolean {
-  return Boolean(getOpenRouterConfig());
+  return Boolean(getGeminiConfig());
 }
 
 type AiPart = { inlineData?: { mimeType: string; data: string }; text?: string };
@@ -69,97 +60,83 @@ interface OfferAnalysisResult {
   recommendedNextSteps?: string[];
 }
 
-const OPENROUTER_TIMEOUT_MS = Number(process.env.OPENROUTER_TIMEOUT_MS || 55000);
-const OPENROUTER_MAX_RETRIES = 2;
+const GEMINI_TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 55000);
+const GEMINI_MAX_RETRIES = 2;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function callOpenRouter(opts: {
+async function callGemini(opts: {
   systemInstruction: string;
   parts: AiPart[];
   jsonMode?: boolean;
 }): Promise<string> {
-  const cfg = getOpenRouterConfig();
+  const cfg = getGeminiConfig();
   if (!cfg) {
-    throw new Error('OpenRouter API key is not configured.');
+    throw new Error('Gemini API key is not configured.');
   }
 
-  const content = opts.parts.map((p) => {
-    if (p.inlineData) {
-      const { mimeType, data } = p.inlineData;
-      if (mimeType === 'application/pdf') {
-        return {
-          type: 'file',
-          file: {
-            file_data: `data:${mimeType};base64,${data}`,
-            filename: 'offer-letter.pdf',
-          },
-        };
-      }
-      return {
-        type: 'image_url',
-        image_url: { url: `data:${mimeType};base64,${data}` },
-      };
-    }
-    return { type: 'text', text: p.text || '' };
-  });
+  const geminiParts = opts.parts.map((p) =>
+    p.inlineData
+      ? { inlineData: { mimeType: p.inlineData.mimeType, data: p.inlineData.data } }
+      : { text: p.text || '' },
+  );
+
+  const body = {
+    systemInstruction: { parts: [{ text: opts.systemInstruction }] },
+    contents: [{ role: 'user', parts: geminiParts }],
+    ...(opts.jsonMode ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
+  };
 
   let lastError: Error | null = null;
-  for (const model of cfg.models) {
-    for (let attempt = 0; attempt <= OPENROUTER_MAX_RETRIES; attempt += 1) {
-      if (attempt > 0) {
-        await sleep(500 * 2 ** (attempt - 1));
-      }
+  for (let attempt = 0; attempt <= GEMINI_MAX_RETRIES; attempt += 1) {
+    if (attempt > 0) {
+      await sleep(500 * 2 ** (attempt - 1));
+    }
 
-      let res: Awaited<ReturnType<typeof fetch>>;
-      try {
-        res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    let res: Awaited<ReturnType<typeof fetch>>;
+    try {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent`,
+        {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${cfg.apiKey}`,
-            'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
-            'X-Title': 'VeriHire',
+            'x-goog-api-key': cfg.apiKey,
           },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: 'system', content: opts.systemInstruction },
-              { role: 'user', content },
-            ],
-            ...(opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-          }),
-          signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
-        });
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-        continue;
-      }
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+        },
+      );
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      continue;
+    }
 
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-        const err = new Error(
-          `OpenRouter request failed (${res.status}) using ${model}: ${detail.slice(0, 500)}`,
-        );
-        lastError = err;
-        if (res.status === 429) break;
-        if (res.status >= 500) continue;
-        throw err;
-      }
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      const err = new Error(
+        `Gemini request failed (${res.status}) using ${cfg.model}: ${detail.slice(0, 500)}`,
+      );
+      lastError = err;
+      if (res.status === 429 || res.status >= 500) continue;
+      throw err;
+    }
 
-      try {
-        const data = (await res.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        return data.choices?.[0]?.message?.content || '';
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-      }
+    try {
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      return (data.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || '')
+        .join('')
+        .trim();
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
     }
   }
-  throw lastError ?? new Error('OpenRouter request failed after retries.');
+  throw lastError ?? new Error('Gemini request failed after retries.');
 }
 
 export function normalizeOfferText(raw: string): string {
@@ -268,7 +245,7 @@ export async function createApiApp(): Promise<express.Express> {
     res.json({
       ok: true,
       aiConfigured: isAiConfigured(),
-      openRouterConfigured: isAiConfigured(),
+      geminiConfigured: isAiConfigured(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -325,7 +302,7 @@ export async function createApiApp(): Promise<express.Express> {
     }
   });
 
-  // --- AI Offer Letter Verification Endpoint (OpenRouter + SHA-256 + Duplicate Similarity) ---
+  // --- AI Offer Letter Verification Endpoint (Gemini + SHA-256 + Duplicate Similarity) ---
   app.post('/api/verify-offer', async (req: Request, res: Response) => {
     try {
       const {
@@ -371,7 +348,7 @@ export async function createApiApp(): Promise<express.Express> {
 
       if (!isAiConfigured()) {
         res.status(503).json({
-          error: 'OpenRouter API key is not configured on the server. Set OPENROUTER_API_KEY or use the Interactive Demo Sandbox.',
+          error: 'Gemini API key is not configured on the server. Set GEMINI_API_KEY or use the Interactive Demo Sandbox.',
           code: 'AI_KEY_MISSING',
         });
         return;
@@ -399,9 +376,9 @@ CRITICAL EPISTEMIC RULES:
           : `Perform full OCR text extraction and forensic verification analysis on the attached offer letter document (${fileName}).`,
       });
 
-      const orSystemInstruction = `${systemInstruction}\n\nRespond ONLY with a JSON object matching this JSON schema (no markdown fences, no commentary):\n${JSON.stringify(OFFER_ANALYSIS_JSON_SCHEMA)}`;
-      const raw = await callOpenRouter({
-        systemInstruction: orSystemInstruction,
+      const analysisSystemInstruction = `${systemInstruction}\n\nRespond ONLY with a JSON object matching this JSON schema (no markdown fences, no commentary):\n${JSON.stringify(OFFER_ANALYSIS_JSON_SCHEMA)}`;
+      const raw = await callGemini({
+        systemInstruction: analysisSystemInstruction,
         parts,
         jsonMode: true,
       });
@@ -479,7 +456,7 @@ CRITICAL EPISTEMIC RULES:
 
       if (!isAiConfigured()) {
         res.status(503).json({
-          error: 'OpenRouter API key is not configured on the server.',
+          error: 'Gemini API key is not configured on the server.',
           code: 'AI_KEY_MISSING',
         });
         return;
@@ -495,7 +472,7 @@ CRITICAL EPISTEMIC RULES:
         'You are VeriHire AI Fraud Explainer. Answer the user question concisely in plain, evidence-backed language using the verification report context. Explicitly distinguish AI risk observations from confirmed facts, and never declare a document officially verified or definitively fraudulent without independent human/company verification.';
       const promptText = `Verification Report Context:\n${contextText}\n\nRecent Conversation:\n${historyText}\n\nUser Question: ${question}`;
 
-      const answerText = await callOpenRouter({
+      const answerText = await callGemini({
         systemInstruction,
         parts: [{ text: promptText }],
       });

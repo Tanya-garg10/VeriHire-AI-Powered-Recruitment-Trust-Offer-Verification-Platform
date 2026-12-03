@@ -42,7 +42,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 export interface HealthStatus {
   ok: boolean;
   aiConfigured: boolean;
-  openRouterConfigured: boolean;
+  geminiConfigured: boolean;
   timestamp: string;
 }
 
