@@ -3,9 +3,16 @@ import express, { Request, Response } from 'express';
 import crypto from 'crypto';
 import dns from 'dns';
 
+const DEFAULT_OPENROUTER_MODEL = 'google/gemma-4-31b-it:free';
+const DEFAULT_OPENROUTER_FALLBACK_MODELS = [
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'openrouter/free',
+];
+
 interface OpenRouterConfig {
   apiKey: string;
-  model: string;
+  models: string[];
 }
 
 function getOpenRouterConfig(): OpenRouterConfig | null {
@@ -13,10 +20,14 @@ function getOpenRouterConfig(): OpenRouterConfig | null {
   if (!apiKey || apiKey === 'MY_OPENROUTER_API_KEY') {
     return null;
   }
-  return {
-    apiKey,
-    model: process.env.OPENROUTER_MODEL?.trim() || 'google/gemma-4-31b-it:free',
-  };
+  const primary = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
+  const fallbacks = (
+    process.env.OPENROUTER_FALLBACK_MODELS ?? DEFAULT_OPENROUTER_FALLBACK_MODELS.join(',')
+  )
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  return { apiKey, models: [...new Set([primary, ...fallbacks])] };
 }
 
 function isAiConfigured(): boolean {
@@ -96,46 +107,56 @@ async function callOpenRouter(opts: {
   });
 
   let lastError: Error | null = null;
-  for (let attempt = 0; attempt <= OPENROUTER_MAX_RETRIES; attempt += 1) {
-    if (attempt > 0) {
-      await sleep(500 * 2 ** (attempt - 1));
-    }
-    try {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.apiKey}`,
-          'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
-          'X-Title': 'VeriHire',
-        },
-        body: JSON.stringify({
-          model: cfg.model,
-          messages: [
-            { role: 'system', content: opts.systemInstruction },
-            { role: 'user', content },
-          ],
-          ...(opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-        }),
-        signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
-      });
+  for (const model of cfg.models) {
+    for (let attempt = 0; attempt <= OPENROUTER_MAX_RETRIES; attempt += 1) {
+      if (attempt > 0) {
+        await sleep(500 * 2 ** (attempt - 1));
+      }
 
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-        const err = new Error(`OpenRouter request failed (${res.status}): ${detail.slice(0, 500)}`);
-        // Retry only on rate-limit / transient server errors.
-        if (res.status !== 429 && res.status < 500) throw err;
-        lastError = err;
+      let res: Awaited<ReturnType<typeof fetch>>;
+      try {
+        res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${cfg.apiKey}`,
+            'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
+            'X-Title': 'VeriHire',
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: opts.systemInstruction },
+              { role: 'user', content },
+            ],
+            ...(opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+          }),
+          signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
+        });
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
         continue;
       }
 
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      return data.choices?.[0]?.message?.content || '';
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-      // Do not retry client-side aborts/timeouts differently — treat as transient.
+      if (!res.ok) {
+        const detail = await res.text().catch(() => '');
+        const err = new Error(
+          `OpenRouter request failed (${res.status}) using ${model}: ${detail.slice(0, 500)}`,
+        );
+        lastError = err;
+        if (res.status === 429) break;
+        if (res.status >= 500) continue;
+        throw err;
+      }
+
+      try {
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        return data.choices?.[0]?.message?.content || '';
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+      }
     }
   }
   throw lastError ?? new Error('OpenRouter request failed after retries.');
