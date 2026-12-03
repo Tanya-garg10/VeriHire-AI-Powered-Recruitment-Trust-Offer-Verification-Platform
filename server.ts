@@ -4,10 +4,14 @@ import crypto from 'crypto';
 import dns from 'dns';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+const DEFAULT_GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-4-neon',
+];
 
 interface GeminiConfig {
   apiKey: string;
-  model: string;
+  models: string[];
 }
 
 function getGeminiConfig(): GeminiConfig | null {
@@ -15,10 +19,14 @@ function getGeminiConfig(): GeminiConfig | null {
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return null;
   }
-  return {
-    apiKey,
-    model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
-  };
+  const primary = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const fallbacks = (
+    process.env.GEMINI_FALLBACK_MODELS ?? DEFAULT_GEMINI_FALLBACK_MODELS.join(',')
+  )
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  return { apiKey, models: [...new Set([primary, ...fallbacks])] };
 }
 
 function isAiConfigured(): boolean {
@@ -90,50 +98,53 @@ async function callGemini(opts: {
   };
 
   let lastError: Error | null = null;
-  for (let attempt = 0; attempt <= GEMINI_MAX_RETRIES; attempt += 1) {
-    if (attempt > 0) {
-      await sleep(500 * 2 ** (attempt - 1));
-    }
+  for (const model of cfg.models) {
+    for (let attempt = 0; attempt <= GEMINI_MAX_RETRIES; attempt += 1) {
+      if (attempt > 0) {
+        await sleep(500 * 2 ** (attempt - 1));
+      }
 
-    let res: Awaited<ReturnType<typeof fetch>>;
-    try {
-      res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': cfg.apiKey,
+      let res: Awaited<ReturnType<typeof fetch>>;
+      try {
+        res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': cfg.apiKey,
+            },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
           },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-        },
-      );
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-      continue;
-    }
+        );
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        continue;
+      }
 
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '');
-      const err = new Error(
-        `Gemini request failed (${res.status}) using ${cfg.model}: ${detail.slice(0, 500)}`,
-      );
-      lastError = err;
-      if (res.status === 429 || res.status >= 500) continue;
-      throw err;
-    }
+      if (!res.ok) {
+        const detail = await res.text().catch(() => '');
+        const err = new Error(
+          `Gemini request failed (${res.status}) using ${model}: ${detail.slice(0, 500)}`,
+        );
+        lastError = err;
+        if (res.status === 429 || res.status === 503) break;
+        if (res.status >= 500) continue;
+        throw err;
+      }
 
-    try {
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      return (data.candidates?.[0]?.content?.parts || [])
-        .map((p) => p.text || '')
-        .join('')
-        .trim();
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err));
+      try {
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        return (data.candidates?.[0]?.content?.parts || [])
+          .map((p) => p.text || '')
+          .join('')
+          .trim();
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+      }
     }
   }
   throw lastError ?? new Error('Gemini request failed after retries.');
