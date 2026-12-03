@@ -5,8 +5,10 @@ import dns from 'dns';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 const DEFAULT_GEMINI_FALLBACK_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
-  'gemini-4-neon',
+  'gemini-3.1-flash-lite',
 ];
 
 interface GeminiConfig {
