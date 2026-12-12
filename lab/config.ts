@@ -81,9 +81,13 @@ export function getLabConfig(): LabConfig {
       .split(',')
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
-    firebaseProjectId: process.env.FIREBASE_PROJECT_ID?.trim() || fileCfg?.projectId || null,
+    firebaseProjectId:
+      process.env.FIREBASE_PROJECT_ID?.trim() || process.env.VITE_FIREBASE_PROJECT_ID?.trim() || fileCfg?.projectId || null,
     firestoreDatabaseId:
-      process.env.FIRESTORE_DATABASE_ID?.trim() || fileCfg?.firestoreDatabaseId || '(default)',
+      process.env.FIRESTORE_DATABASE_ID?.trim() ||
+      process.env.VITE_FIRESTORE_DATABASE_ID?.trim() ||
+      fileCfg?.firestoreDatabaseId ||
+      '(default)',
     inference: {
       url: isPlaceholder(inferenceUrl) ? null : inferenceUrl!,
       apiKey: isPlaceholder(process.env.ADAPTION_INFERENCE_API_KEY)
