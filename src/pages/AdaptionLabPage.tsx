@@ -98,7 +98,9 @@ export const AdaptionLabPage: React.FC = () => {
 
         {error && (
           <Notice tone="error" title={error.status === 403 ? 'Not an administrator' : error.status === 401 ? 'Server sign-in required' : 'The Lab could not be reached'}>
-            {error.message}
+            {error.status === 401 && mode === 'demo'
+              ? 'You are in the demo sandbox, which has no server session. Exit the demo and sign in with Google using an administrator account to use the Lab.'
+              : error.message}
             <button type="button" onClick={() => void refresh()} className="ml-2 underline font-semibold">Retry</button>
           </Notice>
         )}
