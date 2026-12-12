@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   User as FirebaseUser,
   onAuthStateChanged,
@@ -204,6 +204,7 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [liveUserRecord, setLiveUserRecord] = useState<UserRecord | null>(null);
   const [demoRole, setDemoRole] = useState<UserRole | null>(null);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const profileLoadErrorRef = useRef<string | null>(null);
 
   // Demo state (or merged view)
   const [candidateProfile, setCandidateProfile] = useState<CandidateProfile>(DEMO_CANDIDATE_PROFILE);
@@ -291,7 +292,13 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           });
         }
       } catch (err) {
-        handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
+        const code = (err as { code?: string })?.code;
+        profileLoadErrorRef.current = `${code ? `[${code}] ` : ''}${err instanceof Error ? err.message : String(err)}`;
+        try {
+          handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
+        } catch {
+          /* already logged */
+        }
       } finally {
         setAuthReady(true);
       }
@@ -641,7 +648,8 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       if (!liveUserRecord) {
         throw new Error(
-          'Your profile could not be loaded from Firestore, so the role cannot be saved. The database is unreachable from this browser: check the network tab for blocked firestore.googleapis.com requests (ad blockers often cause this), then reload.',
+          `Your profile could not be loaded from Firestore, so the role cannot be saved. Firestore error: ${profileLoadErrorRef.current ?? 'unknown (see the browser console)'
+          }`,
         );
       }
       try {
