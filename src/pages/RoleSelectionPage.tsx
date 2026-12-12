@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
-import { UserCheck, BriefcaseBusiness, Building2, ArrowRight } from 'lucide-react';
+import { UserCheck, BriefcaseBusiness, Building2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useVeriHire } from '../context/VeriHireContext';
+import type { UserRole } from '../types/verihire';
 import { VeriHireLogo } from '../components/VeriHireLogo';
 
 export const RoleSelectionPage: React.FC = () => {
-  const { currentUser, selectUserRole, navigate } = useVeriHire();
-  const [selected, setSelected] = useState<'candidate' | 'hr' | 'company_admin'>(
-    currentUser?.role === 'hr' || currentUser?.role === 'company_admin' ? currentUser.role : 'candidate'
+  const { currentUser, selectUserRole, navigate, isAdminEligible } = useVeriHire();
+  const [selected, setSelected] = useState<UserRole>(
+    currentUser?.role === 'admin' && isAdminEligible
+      ? 'admin'
+      : currentUser?.role === 'hr' || currentUser?.role === 'company_admin'
+        ? currentUser.role
+        : 'candidate'
   );
   const [saving, setSaving] = useState(false);
 
@@ -29,6 +34,17 @@ export const RoleSelectionPage: React.FC = () => {
       icon: Building2,
       summary: 'Submit company verification documents, authorize HR representatives, monitor brand impersonation, and respond to reports.',
     },
+    // Shown only to verified platform administrators; Firestore rules enforce the same check.
+    ...(isAdminEligible
+      ? [
+        {
+          id: 'admin' as const,
+          title: 'Trust Admin',
+          icon: ShieldCheck,
+          summary: 'Review company filings, adjudicate fraud reports, publish Trust Registry decisions, and run the Adaption AI Lab.',
+        },
+      ]
+      : []),
   ];
 
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +90,7 @@ export const RoleSelectionPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-5">
+          <div className={`grid gap-5 ${roles.length === 4 ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}`}>
             {roles.map((r) => {
               const Icon = r.icon;
               const isSelected = selected === r.id;

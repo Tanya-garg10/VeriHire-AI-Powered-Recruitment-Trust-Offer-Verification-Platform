@@ -94,7 +94,9 @@ export interface VeriHireContextValue {
   switchDemoPersona: (role: UserRole) => void;
   resetDemoSandbox: () => void;
   signOutSession: () => Promise<void>;
-  selectUserRole: (role: Exclude<UserRole, 'admin'>) => Promise<void>;
+  selectUserRole: (role: UserRole) => Promise<void>;
+  /** True only for the verified root admin email or a user whose stored role is already admin. */
+  isAdminEligible: boolean;
   aiConfigured: boolean | null;
 
   // Datasets
@@ -637,8 +639,21 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     navigate('/');
   }, [firebaseUser, loadDemoData, navigate]);
 
+  // Mirrors firestore.rules isAdmin(): the verified root admin email, or an existing admin profile.
+  // The demo sandbox already exposes the admin persona, so it is allowed there.
+  const isAdminEligible = useMemo(
+    () =>
+      mode === 'demo' ||
+      Boolean(firebaseUser?.emailVerified && firebaseUser.email?.toLowerCase() === ADMIN_EMAIL) ||
+      liveUserRecord?.role === 'admin',
+    [mode, firebaseUser, liveUserRecord],
+  );
+
   const selectUserRole = useCallback(
-    async (role: Exclude<UserRole, 'admin'>) => {
+    async (role: UserRole) => {
+      if (role === 'admin' && !isAdminEligible) {
+        throw new Error('Only a verified platform administrator can use the Trust Admin workspace.');
+      }
       if (mode === 'demo') {
         switchDemoPersona(role);
         return;
@@ -668,13 +683,15 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ? '/dashboard/hr'
             : role === 'company_admin'
               ? '/dashboard/company'
-              : '/dashboard/candidate';
+              : role === 'admin'
+                ? '/dashboard/admin'
+                : '/dashboard/candidate';
         navigate(dest);
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `users/${firebaseUser.uid}`);
       }
     },
-    [mode, firebaseUser, liveUserRecord, switchDemoPersona, navigate]
+    [mode, firebaseUser, liveUserRecord, switchDemoPersona, navigate, isAdminEligible]
   );
 
   const appendAudit = useCallback(
@@ -1862,6 +1879,7 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       resetDemoSandbox,
       signOutSession,
       selectUserRole,
+      isAdminEligible,
       aiConfigured,
       candidateProfile,
       hrProfiles,
@@ -1916,6 +1934,7 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       resetDemoSandbox,
       signOutSession,
       selectUserRole,
+      isAdminEligible,
       aiConfigured,
       candidateProfile,
       hrProfiles,
