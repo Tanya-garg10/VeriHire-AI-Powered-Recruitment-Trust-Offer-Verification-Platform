@@ -31,10 +31,22 @@ export const RoleSelectionPage: React.FC = () => {
     },
   ];
 
+  const [error, setError] = useState<string | null>(null);
+
   const handleConfirm = async () => {
     setSaving(true);
+    setError(null);
     try {
       await selectUserRole(selected);
+    } catch (err) {
+      let message = err instanceof Error ? err.message : 'Could not save your role.';
+      try {
+        const parsed = JSON.parse(message) as { error?: string };
+        if (parsed.error) message = parsed.error;
+      } catch {
+        /* plain message */
+      }
+      setError(message);
     } finally {
       setSaving(false);
     }
@@ -71,16 +83,14 @@ export const RoleSelectionPage: React.FC = () => {
                   key={r.id}
                   type="button"
                   onClick={() => setSelected(r.id)}
-                  className={`text-left rounded-md p-6 transition-all border border-[#111A35] ${
-                    isSelected
-                      ? 'bg-[#C5F36A] text-[#111A35] shadow-[6px_6px_0px_#111A35] -translate-x-0.5 -translate-y-0.5'
-                      : 'bg-[#FFFFFF] text-[#111A35] shadow-[3px_3px_0px_#111A35] hover:bg-[#DCD6FF]'
-                  }`}
+                  className={`text-left rounded-md p-6 transition-all border border-[#111A35] ${isSelected
+                    ? 'bg-[#C5F36A] text-[#111A35] shadow-[6px_6px_0px_#111A35] -translate-x-0.5 -translate-y-0.5'
+                    : 'bg-[#FFFFFF] text-[#111A35] shadow-[3px_3px_0px_#111A35] hover:bg-[#DCD6FF]'
+                    }`}
                 >
                   <span
-                    className={`w-10 h-10 rounded-sm border border-[#111A35] flex items-center justify-center mb-4 ${
-                      isSelected ? 'bg-[#111A35] text-[#C5F36A]' : 'bg-[#F5F3EA] text-[#345BFF]'
-                    }`}
+                    className={`w-10 h-10 rounded-sm border border-[#111A35] flex items-center justify-center mb-4 ${isSelected ? 'bg-[#111A35] text-[#C5F36A]' : 'bg-[#F5F3EA] text-[#345BFF]'
+                      }`}
                   >
                     <Icon className="w-5 h-5" />
                   </span>
@@ -102,6 +112,11 @@ export const RoleSelectionPage: React.FC = () => {
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
+          {error && (
+            <div role="alert" className="max-w-xl mx-auto p-3 rounded-sm border border-[#111A35] bg-[#FFE4E8] text-xs text-[#7A0F20] break-words">
+              {error}
+            </div>
+          )}
         </div>
       </main>
     </div>

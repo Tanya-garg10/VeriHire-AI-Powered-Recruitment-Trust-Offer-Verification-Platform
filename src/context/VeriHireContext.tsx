@@ -636,12 +636,24 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         switchDemoPersona(role);
         return;
       }
-      if (!firebaseUser || !liveUserRecord) return;
+      if (!firebaseUser) {
+        throw new Error('You are not signed in. Sign in again and retry.');
+      }
+      if (!liveUserRecord) {
+        throw new Error(
+          'Your profile could not be loaded from Firestore, so the role cannot be saved. The database is unreachable from this browser: check the network tab for blocked firestore.googleapis.com requests (ad blockers often cause this), then reload.',
+        );
+      }
       try {
-        await updateDoc(doc(db, 'users', firebaseUser.uid), {
-          role,
-          updatedAt: serverTimestamp(),
-        });
+        await Promise.race([
+          updateDoc(doc(db, 'users', firebaseUser.uid), {
+            role,
+            updatedAt: serverTimestamp(),
+          }),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Saving your role timed out. Firestore is not reachable from this browser.')), 15000),
+          ),
+        ]);
         setLiveUserRecord({ ...liveUserRecord, role, updatedAt: new Date().toISOString() });
         const dest =
           role === 'hr'
@@ -896,11 +908,11 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         authenticityIndicators: Array.isArray(analysis.authenticityIndicators) ? analysis.authenticityIndicators : [],
         suspiciousSections: Array.isArray(analysis.suspiciousSections)
           ? analysis.suspiciousSections.map((s) => ({
-              field: String(s.field || 'unknown').slice(0, 120),
-              severity: (['low', 'medium', 'high'].includes(String(s.severity)) ? s.severity : 'low') as SuspiciousSection['severity'],
-              excerpt: String(s.excerpt || '').slice(0, 500),
-              explanation: String(s.explanation || '').slice(0, 1000),
-            }))
+            field: String(s.field || 'unknown').slice(0, 120),
+            severity: (['low', 'medium', 'high'].includes(String(s.severity)) ? s.severity : 'low') as SuspiciousSection['severity'],
+            excerpt: String(s.excerpt || '').slice(0, 500),
+            explanation: String(s.explanation || '').slice(0, 1000),
+          }))
           : [],
         warnings: Array.isArray(analysis.warnings) ? analysis.warnings : [],
         recommendedNextSteps: [
@@ -1061,10 +1073,10 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           prev.map((r) =>
             r.id === reportId
               ? {
-                  ...r,
-                  authorizedConfirmation: decision,
-                  trustScore: decision === 'confirmed_by_company' ? Math.min(100, r.trustScore + 12) : Math.max(0, r.trustScore - 30),
-                }
+                ...r,
+                authorizedConfirmation: decision,
+                trustScore: decision === 'confirmed_by_company' ? Math.min(100, r.trustScore + 12) : Math.max(0, r.trustScore - 30),
+              }
               : r
           )
         );
@@ -1519,11 +1531,11 @@ export const VeriHireProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           prev.map((c) =>
             c.id === companyId
               ? {
-                  ...c,
-                  verificationStatus: status,
-                  trustScore: status === 'verified' ? 92 : status === 'rejected' ? 20 : 52,
-                  updatedAt: now,
-                }
+                ...c,
+                verificationStatus: status,
+                trustScore: status === 'verified' ? 92 : status === 'rejected' ? 20 : 52,
+                updatedAt: now,
+              }
               : c
           )
         );
