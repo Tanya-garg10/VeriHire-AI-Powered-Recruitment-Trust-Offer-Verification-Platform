@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import crypto from 'crypto';
 import dns from 'dns';
+import { registerLabRoutes } from './lab/routes';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 const DEFAULT_GEMINI_FALLBACK_MODELS = [
@@ -30,6 +31,7 @@ function getGeminiConfig(): GeminiConfig | null {
     .filter(Boolean);
   return { apiKey, models: [...new Set([primary, ...fallbacks])] };
 }
+
 
 function isAiConfigured(): boolean {
   return Boolean(getGeminiConfig());
@@ -498,6 +500,9 @@ CRITICAL EPISTEMIC RULES:
       res.status(500).json({ error: message });
     }
   });
+
+  // --- Adaption AI Lab (admin-only model operations & evaluation) ---
+  registerLabRoutes(app);
 
   return app;
 }

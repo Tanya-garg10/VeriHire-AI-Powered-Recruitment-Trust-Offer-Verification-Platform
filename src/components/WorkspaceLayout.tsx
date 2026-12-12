@@ -26,6 +26,7 @@ import {
   User,
   GitCompare,
   ShieldCheck,
+  FlaskConical,
 } from 'lucide-react';
 import { useVeriHire } from '../context/VeriHireContext';
 import { VeriHireLogo } from './VeriHireLogo';
@@ -93,6 +94,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     { label: 'Fraud Reports', path: '/fraud-reports', icon: AlertOctagon },
     { label: 'Trust Registry', path: '/trust-registry', icon: BookOpenCheck },
     { label: 'Activity History', path: '/activity', icon: History },
+    ...(role === 'admin' ? [{ label: 'Adaption AI Lab', path: '/lab', icon: FlaskConical }] : []),
     { label: 'Settings', path: '/settings', icon: Settings },
   ];
 
@@ -205,13 +207,11 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                 type="button"
                 title={isCollapsed ? item.label : undefined}
                 onClick={() => handleNav(item.path)}
-                className={`w-full flex items-center ${
-                  isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2 rounded-sm text-[13px] transition-all ${
-                  active
+                className={`w-full flex items-center ${isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                  } py-2 rounded-sm text-[13px] transition-all ${active
                     ? 'bg-[#C5F36A] text-[#111A35] font-bold border border-[#111A35] shadow-[2px_2px_0px_#FFFFFF]'
                     : 'text-[#F5F3EA]/80 font-medium hover:bg-[#F5F3EA]/10 hover:text-[#FFFFFF] border border-transparent'
-                }`}
+                  }`}
               >
                 <span className="flex items-center gap-2.5 truncate">
                   <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#111A35]' : 'text-[#C5F36A]/85'}`} />
@@ -239,13 +239,11 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                 type="button"
                 title={isCollapsed ? item.label : undefined}
                 onClick={() => handleNav(item.path)}
-                className={`w-full flex items-center ${
-                  isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2 rounded-sm text-[13px] transition-all ${
-                  active
+                className={`w-full flex items-center ${isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                  } py-2 rounded-sm text-[13px] transition-all ${active
                     ? 'bg-[#C5F36A] text-[#111A35] font-bold border border-[#111A35] shadow-[2px_2px_0px_#FFFFFF]'
                     : 'text-[#F5F3EA]/80 font-medium hover:bg-[#F5F3EA]/10 hover:text-[#FFFFFF] border border-transparent'
-                }`}
+                  }`}
               >
                 <span className="flex items-center gap-2.5 truncate">
                   <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#111A35]' : 'text-[#DCD6FF]'}`} />
@@ -283,9 +281,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     <div className="min-h-screen bg-[#F5F3EA] text-[#111A35] flex pb-16 lg:pb-0">
       {/* Midnight Blue Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden lg:block shrink-0 border-r border-[#111A35] bg-[#111A35] sticky top-0 h-screen transition-all duration-200 ${
-          collapsed ? 'w-[72px]' : 'w-64'
-        }`}
+        className={`hidden lg:block shrink-0 border-r border-[#111A35] bg-[#111A35] sticky top-0 h-screen transition-all duration-200 ${collapsed ? 'w-[72px]' : 'w-64'
+          }`}
       >
         {renderSidebarContent(collapsed)}
       </aside>
@@ -316,11 +313,10 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                   key={r}
                   type="button"
                   onClick={() => switchDemoPersona(r)}
-                  className={`px-2.5 py-1 rounded-sm text-xs font-semibold border border-[#111A35] transition-colors whitespace-nowrap shrink-0 ${
-                    role === r
-                      ? 'bg-[#345BFF] text-white shadow-[2px_2px_0px_#111A35]'
-                      : 'bg-[#FFFFFF] text-[#111A35] hover:bg-[#C5F36A]'
-                  }`}
+                  className={`px-2.5 py-1 rounded-sm text-xs font-semibold border border-[#111A35] transition-colors whitespace-nowrap shrink-0 ${role === r
+                    ? 'bg-[#345BFF] text-white shadow-[2px_2px_0px_#111A35]'
+                    : 'bg-[#FFFFFF] text-[#111A35] hover:bg-[#C5F36A]'
+                    }`}
                 >
                   {r === 'company_admin'
                     ? 'Company Admin'
@@ -582,9 +578,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               key={item.path}
               type="button"
               onClick={() => handleNav(item.path)}
-              className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-sm text-[10px] font-semibold ${
-                active ? 'text-[#C5F36A]' : 'text-[#F5F3EA]/70'
-              }`}
+              className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-sm text-[10px] font-semibold ${active ? 'text-[#C5F36A]' : 'text-[#F5F3EA]/70'
+                }`}
             >
               <Icon className="w-4 h-4" />
               <span>{item.label}</span>

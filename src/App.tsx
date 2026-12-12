@@ -24,6 +24,7 @@ const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then((m) =>
 const LegalPage = React.lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
 const DuplicateDetectionPage = React.lazy(() => import('./pages/DuplicateDetectionPage').then((m) => ({ default: m.DuplicateDetectionPage })));
 const ActivityHistoryPage = React.lazy(() => import('./pages/ActivityHistoryPage').then((m) => ({ default: m.ActivityHistoryPage })));
+const AdaptionLabPage = React.lazy(() => import('./pages/AdaptionLabPage').then((m) => ({ default: m.AdaptionLabPage })));
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-screen bg-[#F5F3EA] flex items-center justify-center">
@@ -76,6 +77,9 @@ const AppRouter: React.FC = () => {
           offerIdParam={currentPath.startsWith('/verify/results/') ? currentPath.slice('/verify/results/'.length) : undefined}
         />
       )}
+      {mode !== 'unauthenticated' && currentPath === '/lab' && (
+        currentUser?.role === 'admin' ? <AdaptionLabPage /> : <CandidateDashboard />
+      )}
       {mode !== 'unauthenticated' && currentPath === '/duplicates' && <DuplicateDetectionPage />}
       {mode !== 'unauthenticated' && currentPath === '/activity' && <ActivityHistoryPage />}
       {mode !== 'unauthenticated' && currentPath === '/compare' && <DocumentComparisonPage />}
@@ -95,6 +99,7 @@ const AppRouter: React.FC = () => {
           '/dashboard/hr',
           '/dashboard/company',
           '/dashboard/admin',
+          '/lab',
           '/verify/upload',
           '/verify/results',
           '/duplicates',
@@ -110,8 +115,8 @@ const AppRouter: React.FC = () => {
         ].some((p) => currentPath === p || currentPath.startsWith(`${p}/`)) &&
         (currentUser?.role === 'hr' ? <HrDashboard />
           : currentUser?.role === 'company_admin' ? <CompanyDashboard />
-          : currentUser?.role === 'admin' ? <AdminDashboard />
-          : <CandidateDashboard />)}
+            : currentUser?.role === 'admin' ? <AdminDashboard />
+              : <CandidateDashboard />)}
     </Suspense>
   );
 };
